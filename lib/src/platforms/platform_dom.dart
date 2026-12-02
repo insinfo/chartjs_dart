@@ -229,6 +229,15 @@ bool _isJsObject(Object? value) {
   return value is JSObject;
 }
 
+/// JS `typeof value === 'object' || typeof value === 'function'` (non null),
+/// valid for objects of any frame (unlike `isA<JSObject>()`).
+bool _isJsObjectValue(JSAny? value) =>
+    value != null && (value.typeofEquals('object') || value.typeofEquals('function'));
+
+/// JS `typeof value === 'function'`, valid for functions of any frame (unlike
+/// `isA<JSFunction>()`).
+bool _isJsFunctionValue(JSAny? value) => value != null && value.typeofEquals('function');
+
 /// JS `Chart.platform` DOM implementation (the object returned by
 /// `platform.dom.js`).
 class DomPlatform extends Platform {
@@ -260,10 +269,14 @@ class DomPlatform extends Platform {
     }
     var jsItem = item as JSObject;
 
+    // PORT NOTE: `isA<JSObject>()`/`isA<JSFunction>()` are `instanceof` checks
+    // against the globals of the current frame, which fail for objects created
+    // in another frame (e.g. a canvas inside an iframe), so `typeof` checks
+    // (`_isJsObjectValue`, `_isJsFunctionValue`) are used instead.
     final canvasProp = jsItem.getProperty<JSAny?>('canvas'.toJS);
-    if (canvasProp != null && jsTruthy(canvasProp.isA<JSObject>() ? true : canvasProp.dartify())) {
+    if (canvasProp != null && jsTruthy(_isJsObjectValue(canvasProp) ? true : canvasProp.dartify())) {
       // Support for any object associated to a canvas (including a context2d)
-      if (!canvasProp.isA<JSObject>()) {
+      if (!_isJsObjectValue(canvasProp)) {
         return null;
       }
       jsItem = canvasProp as JSObject;
@@ -273,7 +286,7 @@ class DomPlatform extends Platform {
     // method, for example: https://github.com/kkapsner/CanvasBlocker
     // https://github.com/chartjs/Chart.js/issues/2807
     JSAny? context;
-    if (jsItem.has('getContext') && jsItem.getProperty<JSAny?>('getContext'.toJS).isA<JSFunction>()) {
+    if (jsItem.has('getContext') && _isJsFunctionValue(jsItem.getProperty<JSAny?>('getContext'.toJS))) {
       context = jsItem.callMethod<JSAny?>('getContext'.toJS, '2d'.toJS);
     }
 
@@ -285,7 +298,7 @@ class DomPlatform extends Platform {
     // https://github.com/chartjs/Chart.js/issues/4102
     // https://github.com/chartjs/Chart.js/issues/4152
     if (context != null &&
-        context.isA<JSObject>() &&
+        _isJsObjectValue(context) &&
         (context as JSObject).getProperty<JSAny?>('canvas'.toJS).strictEquals(jsItem).toDart) {
       _initCanvas(jsItem as web.HTMLCanvasElement, config);
       return context as web.CanvasRenderingContext2D;

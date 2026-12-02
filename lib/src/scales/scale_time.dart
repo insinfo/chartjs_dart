@@ -98,6 +98,11 @@ Object? _valueOf(Object? value) {
   return (value as dynamic).valueOf();
 }
 
+/// PORT NOTE: JS `moment#startOf(timeOpts.round)` accepts any value; a
+/// non-string unit (e.g. `round: true`) normalizes to `undefined`, which makes
+/// `startOf` a no-op. `Moment.startOf` takes a `String?` in Dart.
+String? _roundUnits(Object? round) => round is String ? round : null;
+
 /// JS `m.isValid()` on a moment returned by `parseTime` (possibly by a user parser).
 bool _isValid(Object? m) {
   if (m is Moment) {
@@ -347,7 +352,7 @@ class TimeScale extends Scale {
         if (_isValid(labelMoment)) {
           // We need to round the time
           if (jsTruthy(timeOpts['round'])) {
-            labelMoment.startOf(timeOpts['round']);
+            labelMoment.startOf(_roundUnits(timeOpts['round']));
           }
 
           timestamp = _valueOf(labelMoment) as num;
@@ -375,7 +380,7 @@ class TimeScale extends Scale {
 
             if (_isValid(dataMoment)) {
               if (jsTruthy(timeOpts['round'])) {
-                dataMoment.startOf(timeOpts['round']);
+                dataMoment.startOf(_roundUnits(timeOpts['round']));
               }
 
               timestamp = _valueOf(dataMoment) as num;

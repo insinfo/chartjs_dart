@@ -12,6 +12,7 @@
 /* global document: false */
 
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 
 import 'package:web/web.dart' as web;
@@ -818,14 +819,22 @@ Map<String, dynamic> getRelativePosition(web.Event evt, Chart chart) {
   final canvas = (evt.currentTarget ?? evt.srcElement) as web.HTMLCanvasElement;
   final boundingRect = canvas.getBoundingClientRect();
 
-  final touches = e.isA<web.TouchEvent>() ? (e as web.TouchEvent).touches : null;
+  // PORT NOTE: JS reads `e.touches` (duck typing); `isA<web.TouchEvent>()`
+  // would be an `instanceof` check, which fails for events of another frame.
+  final touchesProp = (e as JSObject).getProperty<JSAny?>('touches'.toJS);
+  final touches = touchesProp != null && touchesProp.typeofEquals('object')
+      ? touchesProp as web.TouchList
+      : null;
   if (touches != null && touches.length > 0) {
     mouseX = touches.item(0)!.clientX;
     mouseY = touches.item(0)!.clientY;
   } else {
-    final me = e as web.MouseEvent;
-    mouseX = me.clientX.toDouble();
-    mouseY = me.clientY.toDouble();
+    // PORT NOTE: read as JS numbers (not through the `int` typed
+    // `MouseEvent.clientX` getter): the value may be fractional (CSSOM View
+    // `double`, or plain objects used as events), which dart2js rejects as `int`.
+    final me = e as JSObject;
+    mouseX = me.getProperty<JSNumber>('clientX'.toJS).toDartDouble;
+    mouseY = me.getProperty<JSNumber>('clientY'.toJS).toDartDouble;
   }
 
   // Scale mouse coordinates into canvas coordinates

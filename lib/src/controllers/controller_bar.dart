@@ -278,9 +278,11 @@ class BarController extends DatasetController {
     final stackCount = me.getStackCount();
     final num fullSize = scale.isHorizontal() ? scale.width : scale.height;
     final tickSize = fullSize / scale.ticks.length;
-    final categorySize = tickSize * (options['categoryPercentage'] as num);
+    // PORT NOTE: JS `tickSize * undefined` is NaN (e.g. bar datasets in a
+    // line chart, whose index scale has no categoryPercentage/barPercentage).
+    final categorySize = tickSize * ((options['categoryPercentage'] as num?) ?? double.nan);
     final fullBarSize = categorySize / stackCount;
-    num barSize = fullBarSize * (options['barPercentage'] as num);
+    num barSize = fullBarSize * ((options['barPercentage'] as num?) ?? double.nan);
 
     barSize = math.min(helpers.getValueOrDefault(options['barThickness'], barSize) as num,
         helpers.getValueOrDefault(options['maxBarThickness'], double.infinity) as num);
