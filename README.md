@@ -1,5 +1,7 @@
 # Chart.js for Dart
 
+[![CI](https://github.com/insinfo/chartjs_dart/actions/workflows/ci.yml/badge.svg)](https://github.com/insinfo/chartjs_dart/actions/workflows/ci.yml)
+
 `chartjs_dart` is a pure-Dart port of [Chart.js](https://github.com/chartjs/Chart.js)
 2.6.0 for Dart web applications. It supports bar, horizontal bar, line, radar,
 doughnut/pie, polar area, bubble and scatter charts, plus linear, logarithmic,
@@ -75,6 +77,63 @@ as an extra last argument.
 
 The conventions used by the port are documented in
 [doc/PORTING_GUIDE.md](doc/PORTING_GUIDE.md).
+
+## Extras (not in Chart.js 2.6.0)
+
+### SVG export
+
+`chart.toSvg()` returns the chart as an SVG document, and `chart.toSvgDataUrl()`
+returns the same document as a `data:` URL. This addresses
+[chartjs/Chart.js#11237](https://github.com/chartjs/Chart.js/issues/11237).
+
+The chart is drawn once more, into an `SvgContext`. This class implements the
+part of `CanvasRenderingContext2D` that Chart.js uses and records the drawing as
+SVG elements. The canvas itself is not touched, so the canvas and the SVG
+don't interfere the way they do with canvas2svg/svgcanvas. The export matches
+the canvas pixel for pixel, including full circles. The tests check this for
+every chart type.
+
+```dart
+final svg = chart.toSvg(backgroundColor: 'white');
+
+// For example, as a download link:
+link.href = chart.toSvgDataUrl(backgroundColor: 'white');
+link.download = 'chart.svg';
+```
+
+Plugins that draw on `chart.ctx` are exported too. An active tooltip is left
+out unless you pass `includeTooltip: true`. Gradients and patterns created on
+the canvas context can't be read back, so they are drawn with `fallbackColor`.
+
+### Moving average trendline
+
+A dataset with a `movingAverage` option gets an arithmetic moving average
+line, like Excel's "Moving Average" trendline. This addresses
+[chartjs/Chart.js#11314](https://github.com/chartjs/Chart.js/issues/11314).
+
+```dart
+'datasets': [
+  {
+    'label': 'Positive cases',
+    'data': weeklyCases,
+    'movingAverage': {
+      'period': 4,
+      'label': '4 weeks moving average', // default: '4 per. Mov. Avg. (Positive cases)'
+      'borderColor': 'red',
+      'borderDash': [6, 3],
+    },
+  },
+],
+```
+
+The option can be a number (the period), a map (the `period` plus any line
+dataset option), or a list of those for several trendlines. The trendline is a
+line dataset, inserted after its source and recomputed on each
+`chart.update()`, so it appears in the legend and the tooltips. Hiding the
+source also hides its trendlines. `isMovingAverageDataset(dataset)` tells the
+generated datasets apart. The calculation is also available as
+`movingAverage(data, period)`. Like Excel, it leaves the first `period - 1`
+points empty.
 
 ## Gallery and tests
 

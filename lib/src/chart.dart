@@ -23,6 +23,7 @@ import 'elements/element_point.dart';
 import 'elements/element_rectangle.dart';
 import 'plugins/plugin_filler.dart';
 import 'plugins/plugin_legend.dart';
+import 'plugins/plugin_moving_average.dart';
 import 'plugins/plugin_title.dart';
 import 'scales/scale_category.dart';
 import 'scales/scale_linear.dart';
@@ -87,6 +88,8 @@ void ensureChartInitialized() {
     initPluginFiller(),
     initPluginLegend(),
     initPluginTitle(),
+    // Not part of Chart.js 2.6.0: chartjs/Chart.js#11314.
+    initPluginMovingAverage(),
   ]);
 
   plugins.register(builtIn);

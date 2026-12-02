@@ -48,8 +48,23 @@ web.HTMLCanvasElement addCanvas(String title) {
 }
 
 Chart add(String title, Map<String, dynamic> config) {
-  final chart = Chart(addCanvas(title), config);
+  final canvas = addCanvas(title);
+  final chart = Chart(canvas, config);
   charts.add(chart);
+
+  // SVG export (chartjs/Chart.js#11237): the link is filled when clicked.
+  final heading = canvas.parentElement!.parentElement!.querySelector('h3')!;
+  final link = web.document.createElement('a') as web.HTMLAnchorElement;
+  link.className = 'svg-link';
+  link.textContent = 'SVG';
+  link.title = 'Download as SVG';
+  link.download = '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.svg';
+  link.addEventListener(
+      'click',
+      ((web.Event _) {
+        link.href = chart.toSvgDataUrl(backgroundColor: 'white');
+      }).toJS);
+  heading.appendChild(link);
   return chart;
 }
 
@@ -463,6 +478,43 @@ void main() {
     },
   });
 
+  // Moving average trendline, like Excel (chartjs/Chart.js#11314)
+  final weeks = <dynamic>[for (var i = 1; i <= 40; i++) 'W$i'];
+  add('Moving average (Excel trendline)', {
+    'type': 'bar',
+    'data': {
+      'labels': weeks,
+      'datasets': [
+        {
+          'label': 'Positive cases',
+          'backgroundColor': chartColors['blue'],
+          'data': [
+            for (var i = 0; i < weeks.length; i++)
+              (60 * math.exp(-math.pow((i - 14) / 6, 2)) + 10 + _rnd.nextDouble() * 25).round()
+          ],
+          'movingAverage': {
+            'period': 4,
+            'label': '4 weeks moving average',
+            'borderColor': chartColors['red'],
+            'borderDash': [6, 3],
+          },
+        },
+      ],
+    },
+    'options': {
+      'title': {'display': true, 'text': 'Weekly cases with a 4 weeks moving average'},
+      'legend': {'position': 'bottom'},
+      'tooltips': {'mode': 'index', 'intersect': false},
+      'scales': {
+        'yAxes': [
+          {
+            'ticks': {'beginAtZero': true},
+          },
+        ],
+      },
+    },
+  });
+
   // Combo bar/line with real-time data (ChartDataList animates push/shift)
   final realtime = ChartDataList<dynamic>(randomData(7));
   final labels = ChartDataList<dynamic>(List<dynamic>.of(months));
@@ -502,6 +554,9 @@ void main() {
         for (final chart in charts) {
           for (final dataset in chart.data['datasets'] as List) {
             final ds = dataset as Map;
+            if (isMovingAverageDataset(ds)) {
+              continue; // recomputed by the plugin on update
+            }
             final data = ds['data'] as List;
             for (var i = 0; i < data.length; i++) {
               final v = data[i];
