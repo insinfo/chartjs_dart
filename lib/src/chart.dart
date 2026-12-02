@@ -14,6 +14,7 @@ import 'controllers/controller_polar_area.dart';
 import 'controllers/controller_radar.dart';
 import 'charts/chart_scatter.dart';
 import 'core/core_animation.dart';
+import 'svg/canvas_style_recorder.dart';
 import 'core/core_plugin.dart';
 import 'core/core_scale.dart';
 import 'core/core_tooltip.dart';
@@ -45,6 +46,10 @@ void ensureChartInitialized() {
   // require('./platforms/platform.js')(Chart);    -> Chart.platform (platform.dart)
   // require('./core/core.canvasHelpers')(Chart);  -> no side effects
   // require('./core/core.element')(Chart);        -> no side effects
+  // Not part of Chart.js: lets the SVG export write gradients and patterns
+  // as vector paint servers (see svg/canvas_style_recorder.dart).
+  installCanvasStyleRecorder();
+
   initCorePlugin();
   initCoreAnimation();
   // require('./core/core.controller')(Chart);     -> Chart statics

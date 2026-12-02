@@ -102,8 +102,19 @@ link.download = 'chart.svg';
 ```
 
 Plugins that draw on `chart.ctx` are exported too. An active tooltip is left
-out unless you pass `includeTooltip: true`. Gradients and patterns created on
-the canvas context can't be read back, so they are drawn with `fallbackColor`.
+out unless you pass `includeTooltip: true`.
+
+Gradients and patterns are exported too. A `CanvasGradient` or `CanvasPattern`
+can't be read back, so when the library is initialized it starts recording how
+they are created. The first `Chart`, `Chart.defaults` or
+`installCanvasStyleRecorder()` does this. The recorded ones become
+`<linearGradient>`, `<radialGradient>` and `<pattern>` elements. In the other
+cases the area is painted with the same style on a canvas and embedded as an
+image, so the result is still exact but not vector. These cases are:
+- gradients created before initialization or in another frame;
+- conic gradients;
+- patterns that don't repeat or that have a transform;
+- radial gradients whose start circle isn't inside the end circle.
 
 ### Moving average trendline
 

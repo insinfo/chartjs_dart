@@ -25,6 +25,7 @@ import 'dart:math' as math;
 import 'package:web/web.dart' as web;
 
 import '../color/color.dart';
+import 'canvas_style_recorder.dart';
 
 class _Matrix {
   _Matrix([this.a = 1, this.b = 0, this.c = 0, this.d = 1, this.e = 0, this.f = 0]);
@@ -194,10 +195,14 @@ String? _str(JSAny? value) {
 /// `strokeRect`, `clearRect` of the whole surface), texts (`fillText`,
 /// `strokeText`, `measureText`, `font`, `textAlign`, `textBaseline`),
 /// transforms and `save`/`restore`, and `drawImage` of images and canvases.
-/// Gradients and patterns created by another context can't be read back:
-/// they are drawn with [fallbackColor].
+/// Gradients and patterns become SVG `<linearGradient>`, `<radialGradient>`
+/// and `<pattern>` elements when their creation was recorded (see
+/// `installCanvasStyleRecorder`), else embedded bitmaps of the same paint.
+/// [fallbackColor] is only used for invalid styles.
 class SvgContext {
-  SvgContext(this.width, this.height, {this.canvas, this.fallbackColor = '#000000'});
+  SvgContext(this.width, this.height, {this.canvas, this.fallbackColor = '#000000'}) {
+    installCanvasStyleRecorder();
+  }
 
   /// Width of the SVG surface, in CSS pixels.
   final num width;
@@ -691,6 +696,7 @@ class SvgContext {
     if (covers && _containers.length == 1) {
       _root.children.clear();
       _defs.children.clear();
+      _paintServers.clear();
     }
   }
 
@@ -810,10 +816,10 @@ class SvgContext {
     });
     if (stroke) {
       node.attrs['fill'] = 'none';
-      _applyPaint(node, 'stroke', _state.strokeStyle, _state.globalAlpha);
+      _applyPaint(node, 'stroke', _state.strokeStyle, _state.globalAlpha, true);
       _applyLineStyle(node, 1);
     } else {
-      _applyPaint(node, 'fill', _state.fillStyle, _state.globalAlpha);
+      _applyPaint(node, 'fill', _state.fillStyle, _state.globalAlpha, true);
     }
     node.text = text;
     _container.children.add(node);
@@ -872,6 +878,30 @@ class SvgContext {
   }
 
   // ---------------------------------------------------------------------------
+  // Gradients and patterns (created by a canvas context, so they are real
+  // CanvasGradient / CanvasPattern objects, recorded for the export)
+  // ---------------------------------------------------------------------------
+
+  static web.CanvasRenderingContext2D get _scratch => _measureContext ??=
+      (web.document.createElement('canvas') as web.HTMLCanvasElement).getContext('2d') as web.CanvasRenderingContext2D;
+
+  @JSExport()
+  JSAny? createLinearGradient(JSAny? x0, JSAny? y0, JSAny? x1, JSAny? y1) =>
+      (_scratch as JSObject).callMethod<JSAny?>('createLinearGradient'.toJS, x0, y0, x1, y1);
+
+  @JSExport()
+  JSAny? createRadialGradient(JSAny? x0, JSAny? y0, JSAny? r0, JSAny? x1, JSAny? y1, JSAny? r1) =>
+      (_scratch as JSObject).callMethodVarArgs<JSAny?>('createRadialGradient'.toJS, [x0, y0, r0, x1, y1, r1]);
+
+  @JSExport()
+  JSAny? createConicGradient(JSAny? startAngle, JSAny? x, JSAny? y) =>
+      (_scratch as JSObject).callMethod<JSAny?>('createConicGradient'.toJS, startAngle, x, y);
+
+  @JSExport()
+  JSAny? createPattern(JSAny? image, JSAny? repetition) =>
+      (_scratch as JSObject).callMethod<JSAny?>('createPattern'.toJS, image, repetition);
+
+  // ---------------------------------------------------------------------------
   // Styles
   // ---------------------------------------------------------------------------
 
@@ -889,7 +919,21 @@ class SvgContext {
 
   JSAny _styleToJS(Object style) => style is String ? style.toJS : style as JSAny;
 
-  void _applyPaint(_Node node, String attr, Object style, double globalAlpha) {
+  /// Paints the [attr] (`fill` / `stroke`) of [node] with [style].
+  ///
+  /// [forElement] is true for elements with their own `transform` (texts),
+  /// false for paths, whose coordinates are SVG user units.
+  void _applyPaint(_Node node, String attr, Object style, double globalAlpha, [bool forElement = false]) {
+    if (style is! String) {
+      final ref = _paintServer(style as JSAny, forElement);
+      if (ref != null) {
+        node.attrs[attr] = ref;
+        if (globalAlpha < 1) {
+          node.attrs['$attr-opacity'] = _n(globalAlpha);
+        }
+        return;
+      }
+    }
     var color = style is String ? style : fallbackColor;
     var c = Color(color);
     if (!c.valid) {
@@ -902,11 +946,193 @@ class SvgContext {
       node.attrs[attr] = 'none';
       return;
     }
-    String hex(num v) => v.round().clamp(0, 255).toInt().toRadixString(16).padLeft(2, '0');
-    node.attrs[attr] = '#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}';
+    node.attrs[attr] = _hexColor(rgb);
     if (alpha < 1) {
       node.attrs['$attr-opacity'] = _n(alpha);
     }
+  }
+
+  static String _hexColor(List<num> rgb) {
+    String hex(num v) => v.round().clamp(0, 255).toInt().toRadixString(16).padLeft(2, '0');
+    return '#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}';
+  }
+
+  /// Paint servers already written: (style, key, id).
+  final List<(Object, String, String)> _paintServers = <(Object, String, String)>[];
+  int _paintCount = 0;
+
+  /// A `url(#id)` reference to an SVG paint server equivalent to the canvas
+  /// gradient or pattern [style], as used now (with the current transform).
+  ///
+  /// Recorded gradients and repeating patterns (see
+  /// `canvas_style_recorder.dart`) become `<linearGradient>`,
+  /// `<radialGradient>` or `<pattern>` elements. Anything else (gradients and
+  /// patterns created before the recorder was installed or in another frame,
+  /// conic gradients, transformed or non-repeating patterns, radial gradients
+  /// that SVG can't express) is painted with the style itself on a canvas and
+  /// embedded as an image pattern: still exact, but not vector.
+  String? _paintServer(JSAny style, bool forElement) {
+    final m = _state.matrix;
+    final key = '${forElement ? 't' : 'p'}${[m.a, m.b, m.c, m.d, m.e, m.f].join(',')}';
+    for (final entry in _paintServers) {
+      if (identical(entry.$1, style) && entry.$2 == key) {
+        return 'url(#${entry.$3})';
+      }
+    }
+    final id = 'chartjs-paint-${++_paintCount}';
+    // Paint servers are in the user space of the element using them: the
+    // canvas user space for texts (their `transform` is the current matrix),
+    // the SVG user space for paths (so they are mapped by the current matrix).
+    final node = _vectorPaintServer(canvasStyleDefinition(style), id, forElement ? null : m) ??
+        _rasterPaintServer(style, id, m, forElement);
+    if (node == null) {
+      return null;
+    }
+    _defs.children.add(node);
+    _paintServers.add((style as Object, key, id));
+    return 'url(#$id)';
+  }
+
+  _Node? _vectorPaintServer(CanvasStyleDefinition? definition, String id, _Matrix? transform) {
+    final matrix = transform == null || transform.isIdentity
+        ? null
+        : 'matrix(${[transform.a, transform.b, transform.c, transform.d, transform.e, transform.f].map(_n).join(' ')})';
+    bool finite(List<double> values) => values.every((v) => v.isFinite);
+
+    switch (definition) {
+      case LinearGradientDefinition d:
+        // A degenerate gradient paints nothing on a canvas, but the last stop
+        // color in SVG: leave it to the raster path.
+        if (!finite([d.x0, d.y0, d.x1, d.y1]) || (d.x0 == d.x1 && d.y0 == d.y1)) {
+          return null;
+        }
+        return _Node('linearGradient', <String, String>{
+          'id': id,
+          'gradientUnits': 'userSpaceOnUse',
+          'x1': _n(d.x0),
+          'y1': _n(d.y0),
+          'x2': _n(d.x1),
+          'y2': _n(d.y1),
+          if (matrix != null) 'gradientTransform': matrix,
+        })
+          ..children.addAll(_stops(d.stops));
+      case RadialGradientDefinition d:
+        // Canvas: from the start circle (x0, y0, r0) to the end circle; SVG:
+        // from the focal circle (fx, fy, fr) to (cx, cy, r). They match when
+        // the start circle is inside the end circle.
+        final distance = math.sqrt((d.x1 - d.x0) * (d.x1 - d.x0) + (d.y1 - d.y0) * (d.y1 - d.y0));
+        if (!finite([d.x0, d.y0, d.r0, d.x1, d.y1, d.r1]) ||
+            d.r1 <= 0 ||
+            distance + d.r0 > d.r1 ||
+            (distance == 0 && d.r0 == d.r1)) {
+          return null;
+        }
+        return _Node('radialGradient', <String, String>{
+          'id': id,
+          'gradientUnits': 'userSpaceOnUse',
+          'cx': _n(d.x1),
+          'cy': _n(d.y1),
+          'r': _n(d.r1),
+          'fx': _n(d.x0),
+          'fy': _n(d.y0),
+          if (d.r0 != 0) 'fr': _n(d.r0),
+          if (matrix != null) 'gradientTransform': matrix,
+        })
+          ..children.addAll(_stops(d.stops));
+      case PatternDefinition d when d.repetition == 'repeat' && !d.transformed && d.href != null:
+        return _Node('pattern', <String, String>{
+          'id': id,
+          'patternUnits': 'userSpaceOnUse',
+          'x': '0',
+          'y': '0',
+          'width': _n(d.width),
+          'height': _n(d.height),
+          if (matrix != null) 'patternTransform': matrix,
+        })
+          ..children.add(_Node('image', <String, String>{
+            'width': _n(d.width),
+            'height': _n(d.height),
+            'preserveAspectRatio': 'none',
+            'xlink:href': d.href!,
+          }));
+      default:
+        return null;
+    }
+  }
+
+  List<_Node> _stops(List<(double, String)> stops) {
+    // Canvas sorts the stops by offset, keeping the order of equal offsets.
+    final indexed = [for (var i = 0; i < stops.length; ++i) (i, stops[i])];
+    indexed.sort((a, b) {
+      final c = a.$2.$1.compareTo(b.$2.$1);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+    final nodes = <_Node>[];
+    for (final (_, (offset, color)) in indexed) {
+      final c = Color(color);
+      final rgb = c.valid ? (c.values['rgb'] as List).cast<num>() : const <num>[0, 0, 0];
+      final alpha = c.valid ? (c.values['alpha'] as num).toDouble() : 0.0;
+      nodes.add(_Node('stop', <String, String>{
+        'offset': _n(offset),
+        'stop-color': _hexColor(rgb),
+        if (alpha < 1) 'stop-opacity': _n(alpha),
+      }));
+    }
+    return nodes;
+  }
+
+  /// Paints the whole surface with [style] on a canvas (at twice the
+  /// resolution) and uses that bitmap as an image pattern.
+  _Node? _rasterPaintServer(JSAny style, String id, _Matrix m, bool forElement) {
+    const scale = 2;
+    final w = width.toDouble(), h = height.toDouble();
+    final det = m.determinant;
+    if (w <= 0 || h <= 0 || (forElement && det == 0)) {
+      return null;
+    }
+    final canvas = web.document.createElement('canvas') as web.HTMLCanvasElement
+      ..width = (w * scale).ceil()
+      ..height = (h * scale).ceil();
+    final ctx = canvas.getContext('2d') as web.CanvasRenderingContext2D;
+    ctx.fillStyle = style;
+    if (!identical(ctx.fillStyle, style)) {
+      return null; // neither a gradient nor a pattern
+    }
+    ctx.setTransform(scale.toJS, 0, 0, scale, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    // The style is mapped by the current transform at fill time, as on the
+    // original canvas.
+    ctx.setTransform((scale * m.a).toJS, scale * m.b, scale * m.c, scale * m.d, scale * m.e, scale * m.f);
+    ctx.fill();
+
+    String? transform;
+    if (forElement && !m.isIdentity) {
+      final inverse = [
+        m.d / det,
+        -m.b / det,
+        -m.c / det,
+        m.a / det,
+        (m.c * m.f - m.d * m.e) / det,
+        (m.b * m.e - m.a * m.f) / det,
+      ];
+      transform = 'matrix(${inverse.map(_n).join(' ')})';
+    }
+    return _Node('pattern', <String, String>{
+      'id': id,
+      'patternUnits': 'userSpaceOnUse',
+      'x': '0',
+      'y': '0',
+      'width': _n(w),
+      'height': _n(h),
+      if (transform != null) 'patternTransform': transform,
+    })
+      ..children.add(_Node('image', <String, String>{
+        'width': _n(w),
+        'height': _n(h),
+        'preserveAspectRatio': 'none',
+        'xlink:href': canvas.toDataURL(),
+      }));
   }
 }
 

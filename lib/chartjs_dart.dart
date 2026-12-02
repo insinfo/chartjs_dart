@@ -66,3 +66,4 @@ export 'src/moment/moment.dart' show moment, Moment, isMoment;
 export 'src/svg/svg_context.dart' show SvgContext;
 export 'src/svg/chart_svg.dart' show ChartSvgExport;
 export 'src/plugins/plugin_moving_average.dart' show movingAverage, isMovingAverageDataset;
+export 'src/svg/canvas_style_recorder.dart' show installCanvasStyleRecorder;
