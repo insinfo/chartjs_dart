@@ -148,6 +148,13 @@ matchers are in `test/support`. Run the tests with:
 dart test -p chrome
 ```
 
+## Performance
+
+`benchmark/` compares the port with the official Chart.js 2.6.0 build. The
+port is 2.5–6× slower than the JS original: a 3000-point line chart updates
+in about 20–30 ms, and a tooltip hover takes about 3 ms. Most of the gap comes
+from the element models being `Map`s (see [benchmark/README.md](benchmark/README.md)).
+
 ## License
 
 MIT, like Chart.js (see [LICENSE](LICENSE)).

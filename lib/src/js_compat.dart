@@ -354,6 +354,27 @@ String jsTypeOf(Object? value) {
   return 'object';
 }
 
+/// Bit `n` set when [f] can be called with `n` positional arguments (0..8).
+///
+/// PORT NOTE (performance): function type tests are costly in dart2js, so the
+/// result is cached per function object.
+int functionArities(Function f) {
+  final cached = _arityCache[f];
+  if (cached != null) {
+    return cached;
+  }
+  var mask = 0;
+  for (var n = 0; n <= 8; n++) {
+    if (_acceptsArity(f, n)) {
+      mask |= 1 << n;
+    }
+  }
+  _arityCache[f] = mask;
+  return mask;
+}
+
+final Expando<int> _arityCache = Expando<int>('arity');
+
 bool _acceptsArity(Function f, int n) {
   switch (n) {
     case 0:
@@ -390,15 +411,16 @@ bool _acceptsArity(Function f, int n) {
 /// Returns `null` (and calls nothing) when [fn] is not a [Function].
 Object? jsCall(Object? fn, [List<Object?> args = const [], Object? thisArg]) {
   if (fn is! Function) return null;
+  final arities = functionArities(fn);
   final full = <Object?>[...args];
   if (thisArg != null) full.add(thisArg);
   for (var n = full.length; n >= 0; n--) {
-    if (_acceptsArity(fn, n)) {
+    if (arities & (1 << n) != 0) {
       return Function.apply(fn, n == full.length ? full : full.sublist(0, n));
     }
   }
   for (var n = full.length + 1; n <= 8; n++) {
-    if (_acceptsArity(fn, n)) {
+    if (arities & (1 << n) != 0) {
       return Function.apply(
           fn, <Object?>[...full, ...List<Object?>.filled(n - full.length, null)]);
     }

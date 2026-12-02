@@ -43,37 +43,42 @@ void each(Object? loopable, Function callback, [Object? self, bool reverse = fal
   // Check to see if null or undefined firstly.
   int i, len;
   if (loopable is List) {
+    final call = _invoker2(callback, self);
     len = loopable.length;
     if (reverse) {
       for (i = len - 1; i >= 0; i--) {
-        _call2(callback, loopable[i], i, self);
+        call(loopable[i], i);
       }
     } else {
       for (i = 0; i < len; i++) {
-        _call2(callback, loopable[i], i, self);
+        call(loopable[i], i);
       }
     }
   } else if (loopable is Map) {
+    final call = _invoker2(callback, self);
     final keys = loopable.keys.toList();
     len = keys.length;
     for (i = 0; i < len; i++) {
-      _call2(callback, loopable[keys[i]], keys[i], self);
+      call(loopable[keys[i]], keys[i]);
     }
   }
 }
 
-void _call2(Function callback, Object? a, Object? b, Object? self) {
+/// Calls [callback] with `(a, b)` like JS `callback.call(self, a, b)`.
+///
+/// PORT NOTE (performance): the arity of the callback is resolved once per
+/// loop instead of once per item (function type tests are costly in dart2js).
+void Function(Object?, Object?) _invoker2(Function callback, Object? self) {
   if (self == null) {
-    if (callback is Function(Never, Never)) {
-      (callback as dynamic)(a, b);
-      return;
+    final arities = functionArities(callback);
+    if (arities & 4 != 0) {
+      return (a, b) => (callback as dynamic)(a, b);
     }
-    if (callback is Function(Never)) {
-      (callback as dynamic)(a);
-      return;
+    if (arities & 2 != 0) {
+      return (a, b) => (callback as dynamic)(a);
     }
   }
-  jsCall(callback, [a, b], self);
+  return (a, b) => jsCall(callback, [a, b], self);
 }
 
 /// JS `helpers.clone(obj)`.
@@ -445,6 +450,39 @@ Map<String, dynamic> splineCurve(Map firstPoint, Map middlePoint, Map afterPoint
       'y': cy + fb * (ny - py),
     },
   };
+}
+
+/// [splineCurve] writing the control points straight into [model]
+/// (`controlPointPreviousX/Y`, `controlPointNextX/Y`), as the line and radar
+/// controllers do with its result.
+///
+/// PORT NOTE (performance): avoids allocating three maps per point.
+void splineCurveInto(Map firstPoint, Map middlePoint, Map afterPoint, num t, Map model) {
+  final previous = jsTruthy(firstPoint['skip']) ? middlePoint : firstPoint,
+      current = middlePoint,
+      next = jsTruthy(afterPoint['skip']) ? middlePoint : afterPoint;
+
+  final num cx = current['x'], cy = current['y'];
+  final num px = previous['x'], py = previous['y'];
+  final num nx = next['x'], ny = next['y'];
+
+  final d01 = math.sqrt((cx - px) * (cx - px) + (cy - py) * (cy - py));
+  final d12 = math.sqrt((nx - cx) * (nx - cx) + (ny - cy) * (ny - cy));
+
+  var s01 = d01 / (d01 + d12);
+  var s12 = d12 / (d01 + d12);
+
+  // If all points are the same, s01 & s02 will be inf
+  s01 = s01.isNaN ? 0 : s01;
+  s12 = s12.isNaN ? 0 : s12;
+
+  final fa = t * s01; // scaling factor for triangle Ta
+  final fb = t * s12;
+
+  model['controlPointPreviousX'] = cx - fa * (nx - px);
+  model['controlPointPreviousY'] = cy - fa * (ny - py);
+  model['controlPointNextX'] = cx + fb * (nx - px);
+  model['controlPointNextY'] = cy + fb * (ny - py);
 }
 
 /// JS `helpers.EPSILON` (`Number.EPSILON || 1e-14`).

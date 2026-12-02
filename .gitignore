@@ -6,3 +6,4 @@ pubspec.lock
 web/*.dart.js
 referencias/
 .claude/
+benchmark/build/

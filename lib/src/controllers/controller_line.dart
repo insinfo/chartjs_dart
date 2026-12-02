@@ -318,7 +318,7 @@ class LineController extends DatasetController {
     int i, ilen;
     Element point;
     Map<String, dynamic> model;
-    Map<String, dynamic> controlPoints;
+    final num tension = meta.dataset!.$model!['tension'];
 
     // Only consider points that are drawn in case the spanGaps option is used
     if (jsTruthy(meta.dataset!.$model!['spanGaps'])) {
@@ -334,16 +334,15 @@ class LineController extends DatasetController {
       for (i = 0; i < ilen; ++i) {
         point = points[i];
         model = point.$model!;
-        controlPoints = helpers.splineCurve(
+        // PORT NOTE (performance): same as helpers.splineCurve() followed by
+        // the four assignments of the JS, without the intermediate maps.
+        helpers.splineCurveInto(
           (helpers.previousItem(points, i) as Element).$model!,
           model,
           (helpers.nextItem(points, i) as Element).$model!,
-          meta.dataset!.$model!['tension'],
+          tension,
+          model,
         );
-        model['controlPointPreviousX'] = (controlPoints['previous'] as Map)['x'];
-        model['controlPointPreviousY'] = (controlPoints['previous'] as Map)['y'];
-        model['controlPointNextX'] = (controlPoints['next'] as Map)['x'];
-        model['controlPointNextY'] = (controlPoints['next'] as Map)['y'];
       }
     }
 
