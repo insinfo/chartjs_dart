@@ -1,0 +1,16 @@
+analyzer:
+  exclude:
+    - build/**
+    # Fontes de referência (Chart.js original) — só para comparação.
+    - referencias/**
+  errors:
+    directives_ordering: ignore
+    prefer_single_quotes: ignore
+    use_super_parameters: ignore
+    non_constant_identifier_names: ignore
+    constant_identifier_names: ignore
+
+linter:
+  rules:
+    - always_declare_return_types
+    - unawaited_futures

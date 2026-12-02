@@ -1,0 +1,24 @@
+name: chartjs_dart
+description: >-
+  A pure-Dart port of Chart.js 2.6.0 for Dart web applications: bar, line,
+  radar, doughnut/pie, polar area, bubble and scatter charts rendered on an
+  HTML canvas, with animations, tooltips, legend, title and plugins.
+version: 0.1.0
+repository: https://github.com/insinfo/chartjs_dart
+issue_tracker: https://github.com/insinfo/chartjs_dart/issues
+topics:
+  - chart
+  - canvas
+  - charts
+  - web
+  - visualization
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  web: ^1.1.1
+
+dev_dependencies:
+  test: ^1.24.0
+  build_runner: ^2.4.0
+  build_web_compilers: ^4.0.0

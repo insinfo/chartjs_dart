@@ -1,0 +1,8 @@
+.dart_tool/
+build/
+pubspec.lock
+*.js.deps
+*.js.map
+web/*.dart.js
+referencias/
+.claude/

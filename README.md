@@ -1,0 +1,94 @@
+# Chart.js for Dart
+
+`chartjs_dart` is a pure-Dart port of [Chart.js](https://github.com/chartjs/Chart.js)
+2.6.0 for Dart web applications. It supports bar, horizontal bar, line, radar,
+doughnut/pie, polar area, bubble and scatter charts, plus linear, logarithmic,
+category, time and radial scales. Charts are drawn on an HTML canvas, with
+animations, tooltips, legend, title, area filling and the plugin API.
+
+The only runtime dependency is [`package:web`](https://pub.dev/packages/web)
+(`dart:js_interop`). It does not use `dart:html`, and you don't load any JS library.
+The bundle dependencies of Chart.js are ported too:
+
+- [chartjs-color](https://github.com/chartjs/chartjs-color) (with color-string,
+  color-convert and color-name), as `Color`;
+- the subset of [Moment.js](https://momentjs.com) 2.18 that the time scale uses
+  (English locale), as `moment()`.
+
+```dart
+import 'package:chartjs_dart/chartjs_dart.dart';
+import 'package:web/web.dart' as web;
+
+void main() {
+  final canvas = web.document.getElementById('myChart') as web.HTMLCanvasElement;
+  Chart(canvas, {
+    'type': 'bar',
+    'data': {
+      'labels': ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange'],
+      'datasets': [
+        {
+          'label': '# of Votes',
+          'data': [12, 19, 3, 5, 2, 3],
+          'backgroundColor': 'rgba(54, 162, 235, 0.5)',
+        },
+      ],
+    },
+    'options': {
+      'scales': {
+        'yAxes': [
+          {
+            'ticks': {'beginAtZero': true},
+          },
+        ],
+      },
+    },
+  });
+}
+```
+
+The configuration is the same object as in Chart.js 2.6.0, written as Dart
+`Map`s and `List`s, so you can follow the
+[Chart.js 2.6 documentation](https://www.chartjs.org/docs/2.6.0/). Callbacks are
+Dart closures. Where the JS callback uses `this`, the Dart callback receives it
+as an extra last argument.
+
+## Differences from the JS API
+
+- `Chart.Bar(ctx, config)`, `Chart.Line(...)` and the other shortcuts are
+  static methods of `Chart`.
+- `Chart.defaults`, `Chart.controllers` and `Chart.plugins` are static
+  members of `Chart`. `Chart.helpers` is the library
+  `package:chartjs_dart/helpers.dart`, imported with a prefix (`helpers.`). In
+  the same way, `canvas_helpers.dart`, `layout_service.dart` and
+  `scale_service.dart` hold the other JS namespaces.
+- Chart.js watches dataset arrays by patching their `push`, `splice` and other
+  methods. Dart lists can't be patched, so to get the same behaviour use a
+  `ChartDataList` as `data`, and its insertions and removals update the
+  chart's elements. With a plain `List`, call `chart.update()` after changing it.
+- Dart map literals with a narrow inferred type, such as
+  `Map<String, List<int>>`, can't receive the values Chart.js writes into its
+  config. When needed, the config, `data` and dataset objects are shallow-copied
+  to `Map<String, dynamic>`, while the labels, datasets and data lists keep
+  their identity. Read the live objects back through `chart.data`.
+- Dart's `null` stands for both JS `undefined` and `null`.
+- Plugins can be `Map`s of hook closures, like in JS, or `ChartPlugin`s.
+
+The conventions used by the port are documented in
+[doc/PORTING_GUIDE.md](doc/PORTING_GUIDE.md).
+
+## Gallery and tests
+
+`web/` holds a gallery with every chart type, adapted from the Chart.js samples.
+To view it, run `dart run build_runner serve web` and open
+http://localhost:8080.
+
+The Chart.js jasmine specs are ported to `test/specs`. Their utilities and
+matchers are in `test/support`. Run the tests with:
+
+```
+dart test -p chrome
+```
+
+## License
+
+MIT, like Chart.js (see [LICENSE](LICENSE)).

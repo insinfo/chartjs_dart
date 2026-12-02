@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>chartjs_dart — gallery</title>
+  <style>
+    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; margin: 16px; color: #333; }
+    #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; }
+    .card h3 { margin: 4px 0 8px; font-size: 14px; font-weight: 600; }
+    .chart-container { position: relative; height: 320px; }
+    button { margin-right: 8px; }
+    #legend ul { list-style: none; padding: 0; display: flex; gap: 16px; }
+    #legend span { display: inline-block; width: 12px; height: 12px; margin-right: 4px; }
+  </style>
+  <script defer src="main.dart.js"></script>
+</head>
+<body>
+  <h1>chartjs_dart</h1>
+  <p>Pure Dart port of Chart.js 2.6.0.</p>
+  <p>
+    <button id="randomize">Randomize data</button>
+    <button id="push">Push data (combo chart)</button>
+  </p>
+  <div id="legend"></div>
+  <div id="grid"></div>
+</body>
+</html>
