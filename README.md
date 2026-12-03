@@ -161,10 +161,13 @@ dart test -p chrome
 
 ## Performance
 
-`benchmark/` compares the port with the official Chart.js 2.6.0 build. The
-port is 2.5–6× slower than the JS original: a 3000-point line chart updates
-in about 20–30 ms, and a tooltip hover takes about 3 ms. Most of the gap comes
-from the element models being `Map`s (see [benchmark/README.md](benchmark/README.md)).
+`benchmark/` compares the port with the official Chart.js 2.6.0 build. With
+dart2js `-O2` the port is 2–4.5× slower than the JS original (2–3× with
+`-O4`): a 3000-point line chart updates in about 15–25 ms, and a tooltip
+hover takes about 3 ms. The element models of points, bars and arcs are
+`ElementModel`s: classes with slots that are still `Map<String, dynamic>`, so
+code that reads `element.$model['x']` keeps working. See
+[benchmark/README.md](benchmark/README.md).
 
 ## License
 

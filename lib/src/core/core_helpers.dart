@@ -20,6 +20,7 @@ import 'package:web/web.dart' as web;
 import '../color/color.dart';
 import '../js_compat.dart';
 import 'core_controller.dart';
+import 'core_model.dart';
 import 'core_scale_service.dart' as scaleService;
 
 /// Objects whose properties can be read/written by name, like a JS object.
@@ -458,6 +459,17 @@ Map<String, dynamic> splineCurve(Map firstPoint, Map middlePoint, Map afterPoint
 ///
 /// PORT NOTE (performance): avoids allocating three maps per point.
 void splineCurveInto(Map firstPoint, Map middlePoint, Map afterPoint, num t, Map model) {
+  if (firstPoint is ElementModel &&
+      middlePoint is ElementModel &&
+      afterPoint is ElementModel &&
+      model is ElementModel &&
+      identical(middlePoint.shape, pointShape) &&
+      identical(firstPoint.shape, pointShape) &&
+      identical(afterPoint.shape, pointShape) &&
+      identical(model.shape, pointShape)) {
+    _splineCurvePoints(firstPoint, middlePoint, afterPoint, t, model);
+    return;
+  }
   final previous = jsTruthy(firstPoint['skip']) ? middlePoint : firstPoint,
       current = middlePoint,
       next = jsTruthy(afterPoint['skip']) ? middlePoint : afterPoint;
@@ -483,6 +495,37 @@ void splineCurveInto(Map firstPoint, Map middlePoint, Map afterPoint, num t, Map
   model['controlPointPreviousY'] = cy - fa * (ny - py);
   model['controlPointNextX'] = cx + fb * (nx - px);
   model['controlPointNextY'] = cy + fb * (ny - py);
+}
+
+/// [splineCurveInto] for point models (slot access).
+void _splineCurvePoints(ElementModel firstPoint, ElementModel middlePoint, ElementModel afterPoint, num t,
+    ElementModel model) {
+  final previous = jsTruthy(firstPoint.slot(PointSlots.skip)) ? middlePoint : firstPoint,
+      current = middlePoint,
+      next = jsTruthy(afterPoint.slot(PointSlots.skip)) ? middlePoint : afterPoint;
+
+  final cx = current.slot(PointSlots.x) as num, cy = current.slot(PointSlots.y) as num;
+  final px = previous.slot(PointSlots.x) as num, py = previous.slot(PointSlots.y) as num;
+  final nx = next.slot(PointSlots.x) as num, ny = next.slot(PointSlots.y) as num;
+
+  final d01 = math.sqrt((cx - px) * (cx - px) + (cy - py) * (cy - py));
+  final d12 = math.sqrt((nx - cx) * (nx - cx) + (ny - cy) * (ny - cy));
+
+  var s01 = d01 / (d01 + d12);
+  var s12 = d12 / (d01 + d12);
+
+  // If all points are the same, s01 & s02 will be inf
+  s01 = s01.isNaN ? 0 : s01;
+  s12 = s12.isNaN ? 0 : s12;
+
+  final fa = t * s01; // scaling factor for triangle Ta
+  final fb = t * s12;
+
+  model
+    ..setSlot(PointSlots.controlPointPreviousX, cx - fa * (nx - px))
+    ..setSlot(PointSlots.controlPointPreviousY, cy - fa * (ny - py))
+    ..setSlot(PointSlots.controlPointNextX, cx + fb * (nx - px))
+    ..setSlot(PointSlots.controlPointNextY, cy + fb * (ny - py));
 }
 
 /// JS `helpers.EPSILON` (`Number.EPSILON || 1e-14`).

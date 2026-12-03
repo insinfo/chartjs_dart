@@ -19,6 +19,7 @@ import 'package:web/web.dart' as web;
 
 import '../js_compat.dart';
 import 'core_helpers.dart' as helpers;
+import 'core_model.dart';
 
 /// JS `typeof x === 'object'` for a value that may be a JS (DOM) object.
 bool _isJsObject(Object? value) {
@@ -182,31 +183,37 @@ void unclipArea(web.CanvasRenderingContext2D ctx) {
 ///
 /// [previous] and [target] are element views (`{x, y, steppedLine, tension,
 /// controlPointPreviousX, ...}`).
+/// PORT NOTE (performance): point models are read by slot (see
+/// [modelValue]); [previous] and [target] can also be plain maps.
+double _pointNum(Map point, int slot) => _num(modelValue(point, pointShape, slot));
+
 void lineTo(web.CanvasRenderingContext2D ctx, Map previous, Map target, [bool? flip]) {
-  final steppedLine = target['steppedLine'];
+  final steppedLine = modelValue(target, pointShape, PointSlots.steppedLine);
+  final targetX = _pointNum(target, PointSlots.x);
+  final targetY = _pointNum(target, PointSlots.y);
   if (jsTruthy(steppedLine)) {
     if (steppedLine == 'after') {
-      ctx.lineTo(_num(previous['x']), _num(target['y']));
+      ctx.lineTo(_pointNum(previous, PointSlots.x), targetY);
     } else {
-      ctx.lineTo(_num(target['x']), _num(previous['y']));
+      ctx.lineTo(targetX, _pointNum(previous, PointSlots.y));
     }
-    ctx.lineTo(_num(target['x']), _num(target['y']));
+    ctx.lineTo(targetX, targetY);
     return;
   }
 
-  if (!jsTruthy(target['tension'])) {
-    ctx.lineTo(_num(target['x']), _num(target['y']));
+  if (!jsTruthy(modelValue(target, pointShape, PointSlots.tension))) {
+    ctx.lineTo(targetX, targetY);
     return;
   }
 
   final f = flip == true;
   ctx.bezierCurveTo(
-      f ? _num(previous['controlPointPreviousX']) : _num(previous['controlPointNextX']),
-      f ? _num(previous['controlPointPreviousY']) : _num(previous['controlPointNextY']),
-      f ? _num(target['controlPointNextX']) : _num(target['controlPointPreviousX']),
-      f ? _num(target['controlPointNextY']) : _num(target['controlPointPreviousY']),
-      _num(target['x']),
-      _num(target['y']));
+      f ? _pointNum(previous, PointSlots.controlPointPreviousX) : _pointNum(previous, PointSlots.controlPointNextX),
+      f ? _pointNum(previous, PointSlots.controlPointPreviousY) : _pointNum(previous, PointSlots.controlPointNextY),
+      f ? _pointNum(target, PointSlots.controlPointNextX) : _pointNum(target, PointSlots.controlPointPreviousX),
+      f ? _pointNum(target, PointSlots.controlPointNextY) : _pointNum(target, PointSlots.controlPointPreviousY),
+      targetX,
+      targetY);
 }
 
 // PORT NOTE: `Chart.helpers.canvas = helpers;` (alias of this namespace) has

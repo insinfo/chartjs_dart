@@ -101,6 +101,14 @@ Exceções (viram classes Dart, com campos de mesmo nome):
 `DatasetController` e subclasses, plugins (`ChartPlugin`), `PluginService`, `AnimationService`,
 `Platform`, `Color` (chartjs-color), `Moment`.
 
+Exceção de desempenho: o `_model` dos pontos, barras e arcos é um `ElementModel`
+(`src/core/core_model.dart`). É um `Map<String, dynamic>`, mas guarda as chaves da sua forma
+(`pointShape`, `rectangleShape`, `arcShape`) num array de tamanho fixo. Os controllers criam o
+modelo com `ElementModel(pointShape)..setSlot(PointSlots.x, x)...` em vez de um literal. Cada
+chave do literal JS vira um `setSlot`, inclusive as de valor `null`, porque a chave fica presente
+como no JS. Código quente lê a view com `modelValue(vm, pointShape, PointSlots.x)`, que também
+aceita um mapa comum. Uma chave fora da forma continua funcionando: vai para um mapa extra.
+
 Mapas criados pelo port: SEMPRE `<String, dynamic>{...}` (nunca deixe a inferência produzir
 `Map<String, int>`/`Map<String, Object>`, que quebram em escritas de `null`/outros tipos).
 `helpers.clone` gera `Map<String, dynamic>` e `List<dynamic>.of(...)`.

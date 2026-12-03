@@ -6,7 +6,12 @@ import '../core/core_canvas_helpers.dart' as canvasHelpers;
 import '../core/core_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../js_compat.dart';
+
+/// PORT NOTE (performance): reads [slot] of a point view or model, by
+/// index when it is an [ElementModel] (see [modelValue]).
+Object? _slot(Map model, int slot) => modelValue(model, pointShape, slot);
 
 double _num(Object? value) {
   if (value is num) return value.toDouble();
@@ -45,14 +50,16 @@ class Point extends Element {
   bool _xRange(num mouseX) {
     final vm = $view;
     return vm != null
-        ? (math.pow(mouseX - _num(vm['x']), 2) < math.pow(_num(vm['radius']) + _num(vm['hitRadius']), 2))
+        ? (math.pow(mouseX - _num(_slot(vm, PointSlots.x)), 2) <
+            math.pow(_num(_slot(vm, PointSlots.radius)) + _num(_slot(vm, PointSlots.hitRadius)), 2))
         : false;
   }
 
   bool _yRange(num mouseY) {
     final vm = $view;
     return vm != null
-        ? (math.pow(mouseY - _num(vm['y']), 2) < math.pow(_num(vm['radius']) + _num(vm['hitRadius']), 2))
+        ? (math.pow(mouseY - _num(_slot(vm, PointSlots.y)), 2) <
+            math.pow(_num(_slot(vm, PointSlots.radius)) + _num(_slot(vm, PointSlots.hitRadius)), 2))
         : false;
   }
 
@@ -60,8 +67,8 @@ class Point extends Element {
   bool inRange(num mouseX, num mouseY) {
     final vm = $view;
     return vm != null
-        ? ((math.pow(mouseX - _num(vm['x']), 2) + math.pow(mouseY - _num(vm['y']), 2)) <
-            math.pow(_num(vm['hitRadius']) + _num(vm['radius']), 2))
+        ? ((math.pow(mouseX - _num(_slot(vm, PointSlots.x)), 2) + math.pow(mouseY - _num(_slot(vm, PointSlots.y)), 2)) <
+            math.pow(_num(_slot(vm, PointSlots.hitRadius)) + _num(_slot(vm, PointSlots.radius)), 2))
         : false;
   }
 
@@ -78,23 +85,23 @@ class Point extends Element {
   Map<String, dynamic> getCenterPoint() {
     final vm = $view!;
     return <String, dynamic>{
-      'x': vm['x'],
-      'y': vm['y'],
+      'x': _slot(vm, PointSlots.x),
+      'y': _slot(vm, PointSlots.y),
     };
   }
 
   @override
   double getArea() {
-    return math.pi * math.pow(_num($view!['radius']), 2);
+    return math.pi * math.pow(_num(_slot($view!, PointSlots.radius)), 2);
   }
 
   @override
   Map<String, dynamic> tooltipPosition() {
     final vm = $view!;
     return <String, dynamic>{
-      'x': vm['x'],
-      'y': vm['y'],
-      'padding': _num(vm['radius']) + _num(vm['borderWidth']),
+      'x': _slot(vm, PointSlots.x),
+      'y': _slot(vm, PointSlots.y),
+      'padding': _num(_slot(vm, PointSlots.radius)) + _num(_slot(vm, PointSlots.borderWidth)),
     };
   }
 
@@ -103,33 +110,36 @@ class Point extends Element {
     final vm = $view!;
     final model = $model;
     final ctx = $chart!.ctx!;
-    final pointStyle = vm['pointStyle'];
-    final radius = vm['radius'] as num?;
-    final x = _num(vm['x']);
-    final y = _num(vm['y']);
+    final pointStyle = _slot(vm, PointSlots.pointStyle);
+    final radius = _slot(vm, PointSlots.radius) as num?;
+    final x = _num(_slot(vm, PointSlots.x));
+    final y = _num(_slot(vm, PointSlots.y));
     final color = helpers.color;
     const errMargin = 1.01; // 1.01 is margin for Accumulated error. (Especially Edge, IE.)
     double ratio = 0;
 
-    if (jsTruthy(vm['skip'])) {
+    if (jsTruthy(_slot(vm, PointSlots.skip))) {
       return;
     }
 
     final globalOpts = Chart.defaults['global'] as Map;
     // PORT NOTE: the JS code reads `ctx.strokeStyle` / `ctx.fillStyle` back
     // below; here the assigned values are kept instead.
-    final strokeStyle = jsOr(vm['borderColor'], _defaultColor);
-    final fillStyle = jsOr(vm['backgroundColor'], _defaultColor);
+    final strokeStyle = jsOr(_slot(vm, PointSlots.borderColor), _defaultColor);
+    final fillStyle = jsOr(_slot(vm, PointSlots.backgroundColor), _defaultColor);
     ctx.strokeStyle = helpers.toCanvasStyle(strokeStyle);
-    canvasHelpers.setContextProperty(ctx, 'lineWidth', helpers.getValueOrDefault(
-        vm['borderWidth'], ((globalOpts['elements'] as Map)['point'] as Map)['borderWidth']));
+    canvasHelpers.setContextProperty(
+        ctx,
+        'lineWidth',
+        helpers.getValueOrDefault(
+            _slot(vm, PointSlots.borderWidth), ((globalOpts['elements'] as Map)['point'] as Map)['borderWidth']));
     ctx.fillStyle = helpers.toCanvasStyle(fillStyle);
 
     // Cliping for Points.
     // going out from inner charArea?
     if (chartArea != null) {
-      final modelX = _num(model!['x']);
-      final modelY = _num(model['y']);
+      final modelX = _num(_slot(model!, PointSlots.x));
+      final modelY = _num(_slot(model, PointSlots.y));
       final left = _num(chartArea['left']);
       final right = _num(chartArea['right']);
       final top = _num(chartArea['top']);

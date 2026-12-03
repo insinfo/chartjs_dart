@@ -4,9 +4,19 @@ import '../color/color.dart';
 import '../js_compat.dart';
 import 'core_controller.dart';
 import 'core_helpers.dart' as helpers;
+import 'core_model.dart';
 import 'core_scale.dart';
 
 void _interpolate(Map<String, dynamic> start, Map<String, dynamic> view,
+    Map<String, dynamic> model, double ease) {
+  // PORT NOTE: models of a known shape are interpolated slot by slot.
+  if (model is ElementModel && model.interpolateInto(start, view, ease, _interpolateMap)) {
+    return;
+  }
+  _interpolateMap(start, view, model, ease);
+}
+
+void _interpolateMap(Map<String, dynamic> start, Map<String, dynamic> view,
     Map<String, dynamic> model, double ease) {
   final keys = model.keys.toList();
   int i, ilen;
@@ -219,8 +229,14 @@ class Element implements helpers.PropertyBag {
   /// JS `pivot()`.
   Element pivot() {
     final me = this;
-    me.$view ??= helpers.clone(me.$model);
-    me.$start = <String, dynamic>{};
+    final model = me.$model;
+    if (model is ElementModel) {
+      me.$view ??= model.copy();
+      me.$start = model.emptyLike();
+    } else {
+      me.$view ??= helpers.clone(model);
+      me.$start = <String, dynamic>{};
+    }
     return me;
   }
 
@@ -239,11 +255,11 @@ class Element implements helpers.PropertyBag {
     }
 
     if (view == null) {
-      view = me.$view = <String, dynamic>{};
+      view = me.$view = model is ElementModel ? model.emptyLike() : <String, dynamic>{};
     }
 
     if (start == null) {
-      start = me.$start = <String, dynamic>{};
+      start = me.$start = model is ElementModel ? model.emptyLike() : <String, dynamic>{};
     }
 
     _interpolate(start, view, model, ease.toDouble());

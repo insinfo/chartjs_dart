@@ -6,6 +6,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../elements/element_line.dart';
 import '../elements/element_point.dart';
 import '../js_compat.dart';
@@ -84,9 +85,7 @@ class RadarController extends DatasetController {
           ? custom['fill']
           // PORT NOTE: JS `getValueOrDefault(dataset.fill, ...)` only defaults
           // `undefined`: an explicit `fill: null` (key present) is kept (no fill).
-          : ((dataset['fill'] != null || dataset.containsKey('fill'))
-              ? dataset['fill']
-              : lineElementOptions['fill']),
+          : ((dataset['fill'] != null || dataset.containsKey('fill')) ? dataset['fill'] : lineElementOptions['fill']),
       'borderCapStyle': jsTruthy(custom['borderCapStyle'])
           ? custom['borderCapStyle']
           : jsOr(dataset['borderCapStyle'], lineElementOptions['borderCapStyle']),
@@ -135,41 +134,54 @@ class RadarController extends DatasetController {
     point.$scale = scale;
 
     // Desired view properties
-    point.$model = <String, dynamic>{
-      'x': reset ? scale.xCenter : pointPosition['x'], // value not used in dataset scale, but we want a consistent API between scales
-      'y': reset ? scale.yCenter : pointPosition['y'],
-
+    point.$model = ElementModel(pointShape)
+      // value not used in dataset scale, but we want a consistent API between scales
+      ..setSlot(PointSlots.x, reset ? scale.xCenter : pointPosition['x'])
+      ..setSlot(PointSlots.y, reset ? scale.yCenter : pointPosition['y'])
       // Appearance
-      'tension': jsTruthy(custom['tension'])
-          ? custom['tension']
-          : helpers.getValueOrDefault(
-              dataset['lineTension'], ((me.chart.options['elements'] as Map)['line'] as Map)['tension']),
-      'radius': jsTruthy(custom['radius'])
-          ? custom['radius']
-          : helpers.getValueAtIndexOrDefault(dataset['pointRadius'], index, pointElementOptions['radius']),
-      'backgroundColor': jsTruthy(custom['backgroundColor'])
-          ? custom['backgroundColor']
-          : helpers.getValueAtIndexOrDefault(
-              dataset['pointBackgroundColor'], index, pointElementOptions['backgroundColor']),
-      'borderColor': jsTruthy(custom['borderColor'])
-          ? custom['borderColor']
-          : helpers.getValueAtIndexOrDefault(dataset['pointBorderColor'], index, pointElementOptions['borderColor']),
-      'borderWidth': jsTruthy(custom['borderWidth'])
-          ? custom['borderWidth']
-          : helpers.getValueAtIndexOrDefault(dataset['pointBorderWidth'], index, pointElementOptions['borderWidth']),
-      'pointStyle': jsTruthy(custom['pointStyle'])
-          ? custom['pointStyle']
-          : helpers.getValueAtIndexOrDefault(dataset['pointStyle'], index, pointElementOptions['pointStyle']),
-
+      ..setSlot(
+          PointSlots.tension,
+          jsTruthy(custom['tension'])
+              ? custom['tension']
+              : helpers.getValueOrDefault(
+                  dataset['lineTension'], ((me.chart.options['elements'] as Map)['line'] as Map)['tension']))
+      ..setSlot(
+          PointSlots.radius,
+          jsTruthy(custom['radius'])
+              ? custom['radius']
+              : helpers.getValueAtIndexOrDefault(dataset['pointRadius'], index, pointElementOptions['radius']))
+      ..setSlot(
+          PointSlots.backgroundColor,
+          jsTruthy(custom['backgroundColor'])
+              ? custom['backgroundColor']
+              : helpers.getValueAtIndexOrDefault(
+                  dataset['pointBackgroundColor'], index, pointElementOptions['backgroundColor']))
+      ..setSlot(
+          PointSlots.borderColor,
+          jsTruthy(custom['borderColor'])
+              ? custom['borderColor']
+              : helpers.getValueAtIndexOrDefault(
+                  dataset['pointBorderColor'], index, pointElementOptions['borderColor']))
+      ..setSlot(
+          PointSlots.borderWidth,
+          jsTruthy(custom['borderWidth'])
+              ? custom['borderWidth']
+              : helpers.getValueAtIndexOrDefault(
+                  dataset['pointBorderWidth'], index, pointElementOptions['borderWidth']))
+      ..setSlot(
+          PointSlots.pointStyle,
+          jsTruthy(custom['pointStyle'])
+              ? custom['pointStyle']
+              : helpers.getValueAtIndexOrDefault(dataset['pointStyle'], index, pointElementOptions['pointStyle']))
       // Tooltip
-      'hitRadius': jsTruthy(custom['hitRadius'])
-          ? custom['hitRadius']
-          : helpers.getValueAtIndexOrDefault(dataset['pointHitRadius'], index, pointElementOptions['hitRadius']),
-    };
+      ..setSlot(
+          PointSlots.hitRadius,
+          jsTruthy(custom['hitRadius'])
+              ? custom['hitRadius']
+              : helpers.getValueAtIndexOrDefault(dataset['pointHitRadius'], index, pointElementOptions['hitRadius']));
 
-    point.$model!['skip'] = jsTruthy(custom['skip'])
-        ? custom['skip']
-        : (jsIsNaN(point.$model!['x']) || jsIsNaN(point.$model!['y']));
+    point.$model!['skip'] =
+        jsTruthy(custom['skip']) ? custom['skip'] : (jsIsNaN(point.$model!['x']) || jsIsNaN(point.$model!['y']));
   }
 
   void updateBezierControlPoints() {

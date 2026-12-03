@@ -5,7 +5,12 @@ import 'dart:math' as math;
 import '../core/core_canvas_helpers.dart' as canvasHelpers;
 import '../core/core_controller.dart';
 import '../core/core_element.dart';
+import '../core/core_model.dart';
 import '../js_compat.dart';
+
+/// PORT NOTE (performance): reads [slot] of a rectangle view or model, by
+/// index when it is an [ElementModel] (see [modelValue]).
+Object? _slot(Map model, int slot) => modelValue(model, rectangleShape, slot);
 
 double _num(Object? value) {
   if (value is num) return value.toDouble();
@@ -29,7 +34,7 @@ void initElementRectangle() {
 /// PORT NOTE: JS `bar._view.width !== undefined`; Dart `null` stands for
 /// `undefined` (the bar controller sets `width: undefined` on horizontal bars).
 bool _isVertical(Element bar) {
-  return bar.$view!['width'] != null;
+  return _slot(bar.$view!, RectangleSlots.width) != null;
 }
 
 /// Helper function to get the bounds of the bar regardless of the orientation
@@ -42,18 +47,18 @@ Map<String, dynamic> _getBarBounds(Element bar) {
 
   if (_isVertical(bar)) {
     // vertical
-    final halfWidth = _num(vm['width']) / 2;
-    x1 = _num(vm['x']) - halfWidth;
-    x2 = _num(vm['x']) + halfWidth;
-    y1 = math.min(_num(vm['y']), _num(vm['base']));
-    y2 = math.max(_num(vm['y']), _num(vm['base']));
+    final halfWidth = _num(_slot(vm, RectangleSlots.width)) / 2;
+    x1 = _num(_slot(vm, RectangleSlots.x)) - halfWidth;
+    x2 = _num(_slot(vm, RectangleSlots.x)) + halfWidth;
+    y1 = math.min(_num(_slot(vm, RectangleSlots.y)), _num(_slot(vm, RectangleSlots.base)));
+    y2 = math.max(_num(_slot(vm, RectangleSlots.y)), _num(_slot(vm, RectangleSlots.base)));
   } else {
     // horizontal bar
-    final halfHeight = _num(vm['height']) / 2;
-    x1 = math.min(_num(vm['x']), _num(vm['base']));
-    x2 = math.max(_num(vm['x']), _num(vm['base']));
-    y1 = _num(vm['y']) - halfHeight;
-    y2 = _num(vm['y']) + halfHeight;
+    final halfHeight = _num(_slot(vm, RectangleSlots.height)) / 2;
+    x1 = math.min(_num(_slot(vm, RectangleSlots.x)), _num(_slot(vm, RectangleSlots.base)));
+    x2 = math.max(_num(_slot(vm, RectangleSlots.x)), _num(_slot(vm, RectangleSlots.base)));
+    y1 = _num(_slot(vm, RectangleSlots.y)) - halfHeight;
+    y2 = _num(_slot(vm, RectangleSlots.y)) + halfHeight;
   }
 
   return <String, dynamic>{
@@ -74,26 +79,26 @@ class Rectangle extends Element {
     final vm = $view!;
     double left, right, top, bottom, signX, signY;
     Object? borderSkipped;
-    Object? borderWidth = vm['borderWidth'];
+    Object? borderWidth = _slot(vm, RectangleSlots.borderWidth);
 
-    if (!jsTruthy(vm['horizontal'])) {
+    if (!jsTruthy(_slot(vm, RectangleSlots.horizontal))) {
       // bar
-      left = _num(vm['x']) - _num(vm['width']) / 2;
-      right = _num(vm['x']) + _num(vm['width']) / 2;
-      top = _num(vm['y']);
-      bottom = _num(vm['base']);
+      left = _num(_slot(vm, RectangleSlots.x)) - _num(_slot(vm, RectangleSlots.width)) / 2;
+      right = _num(_slot(vm, RectangleSlots.x)) + _num(_slot(vm, RectangleSlots.width)) / 2;
+      top = _num(_slot(vm, RectangleSlots.y));
+      bottom = _num(_slot(vm, RectangleSlots.base));
       signX = 1;
       signY = bottom > top ? 1 : -1;
-      borderSkipped = jsOr(vm['borderSkipped'], 'bottom');
+      borderSkipped = jsOr(_slot(vm, RectangleSlots.borderSkipped), 'bottom');
     } else {
       // horizontal bar
-      left = _num(vm['base']);
-      right = _num(vm['x']);
-      top = _num(vm['y']) - _num(vm['height']) / 2;
-      bottom = _num(vm['y']) + _num(vm['height']) / 2;
+      left = _num(_slot(vm, RectangleSlots.base));
+      right = _num(_slot(vm, RectangleSlots.x));
+      top = _num(_slot(vm, RectangleSlots.y)) - _num(_slot(vm, RectangleSlots.height)) / 2;
+      bottom = _num(_slot(vm, RectangleSlots.y)) + _num(_slot(vm, RectangleSlots.height)) / 2;
       signX = right > left ? 1 : -1;
       signY = 1;
-      borderSkipped = jsOr(vm['borderSkipped'], 'left');
+      borderSkipped = jsOr(_slot(vm, RectangleSlots.borderSkipped), 'left');
     }
 
     // Canvas doesn't allow us to stroke inside the width so we can
@@ -122,8 +127,8 @@ class Rectangle extends Element {
 
     ctx.beginPath();
     // PORT NOTE: the values may be `undefined` (see setContextProperty).
-    canvasHelpers.setContextProperty(ctx, 'fillStyle', vm['backgroundColor']);
-    canvasHelpers.setContextProperty(ctx, 'strokeStyle', vm['borderColor']);
+    canvasHelpers.setContextProperty(ctx, 'fillStyle', _slot(vm, RectangleSlots.backgroundColor));
+    canvasHelpers.setContextProperty(ctx, 'strokeStyle', _slot(vm, RectangleSlots.borderColor));
     canvasHelpers.setContextProperty(ctx, 'lineWidth', borderWidth);
 
     // Corner points, from bottom-left to bottom-right clockwise
@@ -165,7 +170,7 @@ class Rectangle extends Element {
   /// JS `height()`.
   double height() {
     final vm = $view!;
-    return _num(vm['base']) - _num(vm['y']);
+    return _num(_slot(vm, RectangleSlots.base)) - _num(_slot(vm, RectangleSlots.y));
   }
 
   @override
@@ -221,11 +226,11 @@ class Rectangle extends Element {
     final vm = $view!;
     Object? x, y;
     if (_isVertical(this)) {
-      x = vm['x'];
-      y = (_num(vm['y']) + _num(vm['base'])) / 2;
+      x = _slot(vm, RectangleSlots.x);
+      y = (_num(_slot(vm, RectangleSlots.y)) + _num(_slot(vm, RectangleSlots.base))) / 2;
     } else {
-      x = (_num(vm['x']) + _num(vm['base'])) / 2;
-      y = vm['y'];
+      x = (_num(_slot(vm, RectangleSlots.x)) + _num(_slot(vm, RectangleSlots.base))) / 2;
+      y = _slot(vm, RectangleSlots.y);
     }
 
     return <String, dynamic>{'x': x, 'y': y};
@@ -234,15 +239,16 @@ class Rectangle extends Element {
   @override
   double getArea() {
     final vm = $view!;
-    return _num(vm['width']) * (_num(vm['y']) - _num(vm['base'])).abs();
+    return _num(_slot(vm, RectangleSlots.width)) *
+        (_num(_slot(vm, RectangleSlots.y)) - _num(_slot(vm, RectangleSlots.base))).abs();
   }
 
   @override
   Map<String, dynamic> tooltipPosition() {
     final vm = $view!;
     return <String, dynamic>{
-      'x': vm['x'],
-      'y': vm['y'],
+      'x': _slot(vm, RectangleSlots.x),
+      'y': _slot(vm, RectangleSlots.y),
     };
   }
 }

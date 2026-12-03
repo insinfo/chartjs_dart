@@ -17,63 +17,95 @@ bash benchmark/run.sh             # RUNS=5 by default; downloads chart.js@2.6.0 
 node benchmark/profile.js <chrome> <file:///.../benchmark/dart.html> 40   # CPU profile (INCLUSIVE=1 for inclusive time)
 ```
 
+For profiling, `dart.html?only=<text>&repeat=<n>` runs only the scenarios
+whose name contains `<text>`, with `n` times the iterations.
+
 ## Results
 
 Measured with Chrome headless on Windows 11 and Dart 3.6.2 (2026-12-02), as
-the median of 3 runs:
+the median of 7 runs:
 
 | Scenario | Chart.js 2.6.0 (JS) | chartjs_dart -O2 | chartjs_dart -O4 |
 |---|---:|---:|---:|
-| create line 3x1000 | 11.10 ms | 67.50 ms (6.08x) | 48.00 ms (4.32x) |
-| create bar 3x200 | 3.80 ms | 15.30 ms (4.03x) | 11.00 ms (2.89x) |
-| create pie 100 | 0.70 ms | 2.30 ms (3.29x) | 1.70 ms (2.43x) |
-| create radar 3x50 | 1.50 ms | 5.90 ms (3.93x) | 4.30 ms (2.87x) |
-| create time 500 | 3.40 ms | 13.40 ms (3.94x) | 10.10 ms (2.97x) |
-| update line 3x1000 | 5.10 ms | 29.70 ms (5.82x) | 19.10 ms (3.75x) |
-| draw line 3x1000 | 1.90 ms | 4.90 ms (2.58x) | 6.50 ms (3.42x) |
-| hover bar 3x200 (tooltip) | 0.90 ms | 2.70 ms (3.00x) | 2.90 ms (3.22x) |
+| create line 3x1000 | 13.40 ms | 54.20 ms (4.04x) | 42.40 ms (3.16x) |
+| create bar 3x200 | 4.20 ms | 16.20 ms (3.86x) | 12.00 ms (2.86x) |
+| create pie 100 | 0.70 ms | 2.70 ms (3.86x) | 1.60 ms (2.29x) |
+| create radar 3x50 | 1.80 ms | 5.90 ms (3.28x) | 4.50 ms (2.50x) |
+| create time 500 | 4.00 ms | 11.50 ms (2.88x) | 9.60 ms (2.40x) |
+| update line 3x1000 | 5.70 ms | 25.00 ms (4.39x) | 15.70 ms (2.75x) |
+| draw line 3x1000 | 2.20 ms | 6.10 ms (2.77x) | 4.30 ms (1.95x) |
+| hover bar 3x200 (tooltip) | 1.10 ms | 3.30 ms (3.00x) | 2.90 ms (2.64x) |
 
-Code size, for a page that uses every chart type:
+Absolute times vary by 10–20% between sessions, for JS too, so compare the
+ratios.
+
+Code size, for a page that uses every chart type (gzip -9):
 
 | | minified | gzip |
 |---|---:|---:|
 | Chart.js 2.6.0 `Chart.bundle.min.js` (with moment) | 197 KB | 59 KB |
-| chartjs_dart, dart2js `-O2` (benchmark page) | 385 KB | 119 KB |
-| chartjs_dart, dart2js `-O4` (benchmark page) | 365 KB | 115 KB |
+| chartjs_dart, dart2js `-O2` (benchmark page) | 398 KB | 123 KB |
+| chartjs_dart, dart2js `-O4` (benchmark page) | 378 KB | 118 KB |
 
 In absolute terms the port stays interactive: a 3000-point line chart updates
-in about 20–30 ms, and a tooltip hover takes about 3 ms. Relative to the JS
-original it is 2.5–6× slower. The gap is largest when a chart is created or
-updated with many points, and smallest when drawing, because both versions
-spend that time in the same canvas calls.
+in about 15–25 ms, and a tooltip hover takes about 3 ms. Relative to the JS
+original it is 2–4.5× slower with `-O2`. The gap is widest when a chart is
+created or updated with many points.
 
-## Where the time goes
+## Element models as classes
 
-The CPU profile (`profile.js`) of the `-O2` build shows two causes.
+Chart.js keeps the state of each data element (`_model`, `_view`, `_start`) in
+small object literals, recreated for every point on every update. V8 gives
+them a hidden class, so they are cheap. Ported as `Map<String, dynamic>`, they
+took about 40% of the time. dart2js keeps the hash tables of `LinkedHashMap`
+in dictionary mode, so each literal paid one hash insertion per key and each
+read paid a hash lookup.
 
-1. **The element models are `Map`s.** Chart.js creates a small object literal
-   per point on every update (`_model`, about 12–16 keys) and copies it for
-   `_view`/`_start`. V8 gives object literals a hidden class, so creating and
-   reading them is cheap. The faithful port uses `Map<String, dynamic>`.
-   dart2js implements it as a `LinkedHashMap`, whose hash tables are kept in
-   dictionary mode, so every literal pays one hash insertion per key. Creating
-   these maps (`LinkedHashMap._literal`, `fillLiteralMap`) and reading and
-   writing them (`$index`, `$indexSet`, `_addHashTableEntry`) take about 40%
-   of the time.
-2. **Type checks.** The `as`/`is` checks on `dynamic` values that come out of
-   the maps take about 10% of the time. `-O4` removes part of them, which is
-   why it is 25–35% faster.
+The models of points, bars and arcs are now `ElementModel`s
+(`lib/src/core/core_model.dart`). An `ElementModel` is still a
+`Map<String, dynamic>`, so code that reads or writes models by key keeps
+working, unknown keys included. The keys of its shape live in a fixed-size
+array:
 
-Already optimized:
-- The arity of callbacks is cached per function: `jsCall` and `helpers.each`
+- the controllers fill the slots by index;
+- `Element.transition` interpolates slot by slot;
+- the elements read their view by slot when drawing;
+- a read by key finds the slot with a `switch` on the key, so it never hashes.
+
+The table compares the code before and after this change, both with `-O2`.
+Runs alternated in the same session, with 4× the iterations
+(`dart.html?repeat=4`):
+
+| Scenario | before | after |
+|---|---:|---:|
+| create line 3x1000 | 69.20 ms | 49.80 ms (-28%) |
+| create bar 3x200 | 15.50 ms | 13.60 ms (-12%) |
+| create pie 100 | 2.50 ms | 2.20 ms (-12%) |
+| create radar 3x50 | 6.00 ms | 5.60 ms (-7%) |
+| create time 500 | 13.90 ms | 10.90 ms (-22%) |
+| update line 3x1000 | 26.70 ms | 20.20 ms (-24%) |
+| draw line 3x1000 | 5.80 ms | 4.90 ms (-16%) |
+| hover bar 3x200 (tooltip) | 3.10 ms | 3.10 ms (same) |
+
+With the default iteration counts (3 warm-up iterations), draw and hover come
+out 20–25% slower instead. The new code is more polymorphic: a model can be an
+`ElementModel` or a plain map. So V8 needs a few more iterations to optimize
+it.
+
+## Where the time goes now
+
+- **Options and config are `Map`s.** For every point, the controllers read the
+  dataset, the options and `custom`, as the JS does. The JS reads object
+  properties, while the port does hash lookups.
+- **Type checks.** The `as`/`is` checks on `dynamic` values take about 10% of
+  the time. `-O4` removes part of them, which is why it is 20–35% faster.
+- **Canvas calls with more than 4 arguments.** dart2js compiles these as
+  `ctx[name].apply(ctx, [args])`, which allocates an array. Examples are `arc`
+  for every point and `bezierCurveTo` for every curve segment. They take about
+  7% of a draw.
+
+Other optimizations:
+- The arity of callbacks is cached per function. `jsCall` and `helpers.each`
   used to run function type tests on every call.
 - The line controller writes the Bézier control points straight into the
   model (`helpers.splineCurveInto`), with no intermediate maps per point.
-
-Together these gave about 10–15% on create and update.
-
-The next step would be to replace the model `Map`s with classes that have
-fields: `x`, `y`, `radius` and so on, plus a map for extra keys. They would
-keep `operator []` for the code that reads them by key. That change reaches
-every element and controller, so it was left out of the faithful port. It
-should remove most of the gap in the create and update scenarios.

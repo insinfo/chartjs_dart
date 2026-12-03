@@ -6,7 +6,12 @@ import '../core/core_canvas_helpers.dart' as canvasHelpers;
 import '../core/core_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../js_compat.dart';
+
+/// PORT NOTE (performance): reads [slot] of a point view or model, by
+/// index when it is an [ElementModel] (see [modelValue]).
+Object? _slot(Map model, int slot) => modelValue(model, pointShape, slot);
 
 double _num(Object? value) {
   if (value is num) return value.toDouble();
@@ -83,17 +88,17 @@ class Line extends Element {
 
       // First point moves to it's starting position no matter what
       if (index == 0) {
-        if (!jsTruthy(currentVM['skip'])) {
-          ctx.moveTo(_num(currentVM['x']), _num(currentVM['y']));
+        if (!jsTruthy(_slot(currentVM, PointSlots.skip))) {
+          ctx.moveTo(_num(_slot(currentVM, PointSlots.x)), _num(_slot(currentVM, PointSlots.y)));
           lastDrawnIndex = index;
         }
       } else {
         previous = lastDrawnIndex == -1 ? previous : points[lastDrawnIndex];
 
-        if (!jsTruthy(currentVM['skip'])) {
+        if (!jsTruthy(_slot(currentVM, PointSlots.skip))) {
           if ((lastDrawnIndex != (index - 1) && !jsTruthy(spanGaps)) || lastDrawnIndex == -1) {
             // There was a gap and this is the first point after the gap
-            ctx.moveTo(_num(currentVM['x']), _num(currentVM['y']));
+            ctx.moveTo(_num(_slot(currentVM, PointSlots.x)), _num(_slot(currentVM, PointSlots.y)));
           } else {
             // Line to next point
             canvasHelpers.lineTo(ctx, previous!.$view!, current.$view!);

@@ -7,6 +7,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../core/core_scale.dart';
 import '../elements/element_rectangle.dart';
 import '../js_compat.dart';
@@ -28,7 +29,6 @@ void initControllerBar() {
     'hover': <String, dynamic>{
       'mode': 'label',
     },
-
     'scales': <String, dynamic>{
       'xAxes': <dynamic>[
         <String, dynamic>{
@@ -60,7 +60,6 @@ void initControllerBar() {
     'hover': <String, dynamic>{
       'mode': 'label',
     },
-
     'scales': <String, dynamic>{
       'xAxes': <dynamic>[
         <String, dynamic>{
@@ -171,20 +170,27 @@ class BarController extends DatasetController {
     rectangle.$datasetIndex = me.index;
     rectangle.$index = index;
 
-    rectangle.$model = <String, dynamic>{
-      'datasetLabel': dataset['label'],
-      'label': helpers.valueAt(chart.data['labels'] as List?, index),
-      'borderSkipped': jsTruthy(custom['borderSkipped']) ? custom['borderSkipped'] : rectangleOptions['borderSkipped'],
-      'backgroundColor': jsTruthy(custom['backgroundColor'])
-          ? custom['backgroundColor']
-          : helpers.getValueAtIndexOrDefault(dataset['backgroundColor'], index, rectangleOptions['backgroundColor']),
-      'borderColor': jsTruthy(custom['borderColor'])
-          ? custom['borderColor']
-          : helpers.getValueAtIndexOrDefault(dataset['borderColor'], index, rectangleOptions['borderColor']),
-      'borderWidth': jsTruthy(custom['borderWidth'])
-          ? custom['borderWidth']
-          : helpers.getValueAtIndexOrDefault(dataset['borderWidth'], index, rectangleOptions['borderWidth']),
-    };
+    rectangle.$model = ElementModel(rectangleShape)
+      ..setSlot(RectangleSlots.datasetLabel, dataset['label'])
+      ..setSlot(RectangleSlots.label, helpers.valueAt(chart.data['labels'] as List?, index))
+      ..setSlot(RectangleSlots.borderSkipped,
+          jsTruthy(custom['borderSkipped']) ? custom['borderSkipped'] : rectangleOptions['borderSkipped'])
+      ..setSlot(
+          RectangleSlots.backgroundColor,
+          jsTruthy(custom['backgroundColor'])
+              ? custom['backgroundColor']
+              : helpers.getValueAtIndexOrDefault(
+                  dataset['backgroundColor'], index, rectangleOptions['backgroundColor']))
+      ..setSlot(
+          RectangleSlots.borderColor,
+          jsTruthy(custom['borderColor'])
+              ? custom['borderColor']
+              : helpers.getValueAtIndexOrDefault(dataset['borderColor'], index, rectangleOptions['borderColor']))
+      ..setSlot(
+          RectangleSlots.borderWidth,
+          jsTruthy(custom['borderWidth'])
+              ? custom['borderWidth']
+              : helpers.getValueAtIndexOrDefault(dataset['borderWidth'], index, rectangleOptions['borderWidth']));
 
     me.updateElementGeometry(rectangle, index, reset);
 

@@ -6,6 +6,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../elements/element_arc.dart';
 import '../js_compat.dart';
 
@@ -189,9 +190,9 @@ void initControllerDoughnut() {
           final index = (item['index'] as num).toInt();
           Object? dataLabel = helpers.valueAt(d['labels'] as List?, index);
           final value = ': ${_str(helpers.valueAt(
-                ((d['datasets'] as List)[(item['datasetIndex'] as num).toInt()] as Map)['data'] as List?,
-                index,
-              ))}';
+            ((d['datasets'] as List)[(item['datasetIndex'] as num).toInt()] as Map)['data'] as List?,
+            index,
+          ))}';
 
           if (helpers.isArray(dataLabel)) {
             // show value on first line of multiline label
@@ -254,10 +255,8 @@ class DoughnutController extends DatasetController {
         chartArea = chart.chartArea!,
         opts = chart.options,
         arcOpts = (opts['elements'] as Map)['arc'] as Map,
-        availableWidth =
-            (chartArea['right'] as num) - (chartArea['left'] as num) - (arcOpts['borderWidth'] as num),
-        availableHeight =
-            (chartArea['bottom'] as num) - (chartArea['top'] as num) - (arcOpts['borderWidth'] as num);
+        availableWidth = (chartArea['right'] as num) - (chartArea['left'] as num) - (arcOpts['borderWidth'] as num),
+        availableHeight = (chartArea['bottom'] as num) - (chartArea['top'] as num) - (arcOpts['borderWidth'] as num);
     var minSize = math.min(availableWidth, availableHeight);
     var offset = <String, dynamic>{
       'x': 0,
@@ -356,16 +355,16 @@ class DoughnutController extends DatasetController {
     arc.$index = index;
 
     // Desired view properties
-    arc.$model = <String, dynamic>{
-      'x': centerX + chart.offsetX!,
-      'y': centerY + chart.offsetY!,
-      'startAngle': startAngle,
-      'endAngle': endAngle,
-      'circumference': circumference,
-      'outerRadius': outerRadius,
-      'innerRadius': innerRadius,
-      'label': valueAtIndexOrDefault(dataset['label'], index, helpers.valueAt(chart.data['labels'] as List?, index)),
-    };
+    arc.$model = ElementModel(arcShape)
+      ..setSlot(ArcSlots.x, centerX + chart.offsetX!)
+      ..setSlot(ArcSlots.y, centerY + chart.offsetY!)
+      ..setSlot(ArcSlots.startAngle, startAngle)
+      ..setSlot(ArcSlots.endAngle, endAngle)
+      ..setSlot(ArcSlots.circumference, circumference)
+      ..setSlot(ArcSlots.outerRadius, outerRadius)
+      ..setSlot(ArcSlots.innerRadius, innerRadius)
+      ..setSlot(ArcSlots.label,
+          valueAtIndexOrDefault(dataset['label'], index, helpers.valueAt(chart.data['labels'] as List?, index)));
 
     final model = arc.$model!;
     // Resets the visual styles

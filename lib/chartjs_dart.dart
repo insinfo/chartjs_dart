@@ -40,6 +40,8 @@ export 'src/elements/element_arc.dart' show Arc;
 export 'src/elements/element_line.dart' show Line;
 export 'src/elements/element_point.dart' show Point;
 export 'src/elements/element_rectangle.dart' show Rectangle;
+export 'src/core/core_model.dart'
+    show ElementModel, ModelShape, PointSlots, RectangleSlots, ArcSlots, pointShape, rectangleShape, arcShape;
 
 export 'src/scales/scale_linearbase.dart' show LinearScaleBase;
 export 'src/scales/scale_category.dart' show CategoryScale;

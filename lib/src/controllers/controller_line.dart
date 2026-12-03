@@ -7,6 +7,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../elements/element_line.dart';
 import '../elements/element_point.dart';
 import '../js_compat.dart';
@@ -17,11 +18,9 @@ void initControllerLine() {
   Chart.defaults['line'] = <String, dynamic>{
     'showLines': true,
     'spanGaps': false,
-
     'hover': <String, dynamic>{
       'mode': 'label',
     },
-
     'scales': <String, dynamic>{
       'xAxes': <dynamic>[
         <String, dynamic>{
@@ -142,9 +141,7 @@ class LineController extends DatasetController {
             ? custom['fill']
             // PORT NOTE: JS `getValueOrDefault(dataset.fill, ...)` only defaults
             // `undefined`: an explicit `fill: null` (key present) is kept (no fill).
-            : ((dataset['fill'] != null || dataset.containsKey('fill'))
-                ? dataset['fill']
-                : lineElementOptions['fill']),
+            : ((dataset['fill'] != null || dataset.containsKey('fill')) ? dataset['fill'] : lineElementOptions['fill']),
         'steppedLine': jsTruthy(custom['steppedLine'])
             ? custom['steppedLine']
             : helpers.getValueOrDefault(dataset['steppedLine'], lineElementOptions['stepped']),
@@ -255,24 +252,31 @@ class LineController extends DatasetController {
     point.$index = index;
 
     // Desired view properties
-    point.$model = <String, dynamic>{
-      'x': x,
-      'y': y,
-      'skip': jsTruthy(custom['skip']) ? custom['skip'] : (jsIsNaN(x) || jsIsNaN(y)),
+    // PORT NOTE (performance): an ElementModel instead of a map literal.
+    final datasetModel = meta.dataset!.$model;
+    point.$model = ElementModel(pointShape)
+      ..setSlot(PointSlots.x, x)
+      ..setSlot(PointSlots.y, y)
+      ..setSlot(PointSlots.skip, jsTruthy(custom['skip']) ? custom['skip'] : (jsIsNaN(x) || jsIsNaN(y)))
       // Appearance
-      'radius': jsOr(custom['radius'],
-          helpers.getValueAtIndexOrDefault(dataset['pointRadius'], index, pointOptions['radius'])),
-      'pointStyle': jsOr(custom['pointStyle'],
-          helpers.getValueAtIndexOrDefault(dataset['pointStyle'], index, pointOptions['pointStyle'])),
-      'backgroundColor': me.getPointBackgroundColor(point, index),
-      'borderColor': me.getPointBorderColor(point, index),
-      'borderWidth': me.getPointBorderWidth(point, index),
-      'tension': meta.dataset!.$model != null ? meta.dataset!.$model!['tension'] : 0,
-      'steppedLine': meta.dataset!.$model != null ? meta.dataset!.$model!['steppedLine'] : false,
+      ..setSlot(
+          PointSlots.radius,
+          jsOr(custom['radius'],
+              helpers.getValueAtIndexOrDefault(dataset['pointRadius'], index, pointOptions['radius'])))
+      ..setSlot(
+          PointSlots.pointStyle,
+          jsOr(custom['pointStyle'],
+              helpers.getValueAtIndexOrDefault(dataset['pointStyle'], index, pointOptions['pointStyle'])))
+      ..setSlot(PointSlots.backgroundColor, me.getPointBackgroundColor(point, index))
+      ..setSlot(PointSlots.borderColor, me.getPointBorderColor(point, index))
+      ..setSlot(PointSlots.borderWidth, me.getPointBorderWidth(point, index))
+      ..setSlot(PointSlots.tension, datasetModel != null ? datasetModel['tension'] : 0)
+      ..setSlot(PointSlots.steppedLine, datasetModel != null ? datasetModel['steppedLine'] : false)
       // Tooltip
-      'hitRadius': jsOr(custom['hitRadius'],
-          helpers.getValueAtIndexOrDefault(dataset['pointHitRadius'], index, pointOptions['hitRadius'])),
-    };
+      ..setSlot(
+          PointSlots.hitRadius,
+          jsOr(custom['hitRadius'],
+              helpers.getValueAtIndexOrDefault(dataset['pointHitRadius'], index, pointOptions['hitRadius'])));
   }
 
   Object? calculatePointY(Object? value, int index, int datasetIndex) {

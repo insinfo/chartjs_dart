@@ -6,6 +6,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../elements/element_arc.dart';
 import '../js_compat.dart';
 import '../scales/scale_radial_linear.dart';
@@ -209,10 +210,7 @@ class PolarAreaController extends DatasetController {
         (chartArea['bottom'] as num) - (chartArea['top'] as num));
     chart.outerRadius = math.max((minSize - (arcOpts['borderWidth'] as num) / 2) / 2, 0);
     chart.innerRadius = math.max(
-        jsTruthy(opts['cutoutPercentage'])
-            ? (chart.outerRadius! / 100) * (opts['cutoutPercentage'] as num)
-            : 1,
-        0);
+        jsTruthy(opts['cutoutPercentage']) ? (chart.outerRadius! / 100) * (opts['cutoutPercentage'] as num) : 1, 0);
     chart.radiusLength = (chart.outerRadius! - chart.innerRadius!) / chart.getVisibleDatasetCount();
 
     me.outerRadius = chart.outerRadius! - (chart.radiusLength! * me.index);
@@ -259,8 +257,7 @@ class PolarAreaController extends DatasetController {
     final startAngle = datasetStartAngle + (circumference * visibleCount);
     final endAngle = startAngle + (arc.hidden ? 0 : circumference);
 
-    final resetRadius =
-        jsTruthy(animateScale) ? 0 : scale.getDistanceFromCenterForValue(helpers.valueAt(data, index));
+    final resetRadius = jsTruthy(animateScale) ? 0 : scale.getDistanceFromCenterForValue(helpers.valueAt(data, index));
 
     // Utility
     arc.$datasetIndex = me.index;
@@ -268,15 +265,14 @@ class PolarAreaController extends DatasetController {
     arc.$scale = scale;
 
     // Desired view properties
-    arc.$model = <String, dynamic>{
-      'x': centerX,
-      'y': centerY,
-      'innerRadius': 0,
-      'outerRadius': reset ? resetRadius : distance,
-      'startAngle': reset && jsTruthy(animateRotate) ? datasetStartAngle : startAngle,
-      'endAngle': reset && jsTruthy(animateRotate) ? datasetStartAngle : endAngle,
-      'label': getValueAtIndexOrDefault(labels, index, helpers.valueAt(labels, index)),
-    };
+    arc.$model = ElementModel(arcShape)
+      ..setSlot(ArcSlots.x, centerX)
+      ..setSlot(ArcSlots.y, centerY)
+      ..setSlot(ArcSlots.innerRadius, 0)
+      ..setSlot(ArcSlots.outerRadius, reset ? resetRadius : distance)
+      ..setSlot(ArcSlots.startAngle, reset && jsTruthy(animateRotate) ? datasetStartAngle : startAngle)
+      ..setSlot(ArcSlots.endAngle, reset && jsTruthy(animateRotate) ? datasetStartAngle : endAngle)
+      ..setSlot(ArcSlots.label, getValueAtIndexOrDefault(labels, index, helpers.valueAt(labels, index)));
 
     // Apply border and fill style
     me.removeHoverStyle(arc);

@@ -129,6 +129,23 @@ Map<String, Object> measure<S>(
   void Function(S state, int i) run, [
   void Function(S state)? teardown,
 ]) {
+  // For profiling: `dart.html?only=draw&repeat=20` runs only the scenarios
+  // whose name contains `only`, with `repeat` times the iterations.
+  // (Not Uri.base: the URI parser would weigh on the code size measured.)
+  String? param(String key) {
+    for (final pair in web.window.location.search.replaceFirst('?', '').split('&')) {
+      if (pair.startsWith('$key=')) {
+        return pair.substring(key.length + 1);
+      }
+    }
+    return null;
+  }
+
+  final only = param('only');
+  if (only != null && !name.contains(only)) {
+    return {'name': name, 'skipped': true};
+  }
+  iterations *= int.tryParse(param('repeat') ?? '') ?? 1;
   final state = setup();
   for (var i = 0; i < warmup; i++) {
     run(state, i);

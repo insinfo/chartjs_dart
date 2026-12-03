@@ -4,6 +4,7 @@ import '../core/core_controller.dart';
 import '../core/core_dataset_controller.dart';
 import '../core/core_element.dart';
 import '../core/core_helpers.dart' as helpers;
+import '../core/core_model.dart';
 import '../elements/element_point.dart';
 import '../js_compat.dart';
 
@@ -33,7 +34,6 @@ void initControllerBubble() {
     'hover': <String, dynamic>{
       'mode': 'single',
     },
-
     'scales': <String, dynamic>{
       'xAxes': <dynamic>[
         <String, dynamic>{
@@ -50,7 +50,6 @@ void initControllerBubble() {
         },
       ],
     },
-
     'tooltips': <String, dynamic>{
       'callbacks': <String, dynamic>{
         'title': () {
@@ -113,23 +112,27 @@ class BubbleController extends DatasetController {
     point.$index = index;
 
     // Desired view properties
-    point.$model = <String, dynamic>{
-      'x': reset
-          ? xScale.getPixelForDecimal(0.5)
-          : xScale.getPixelForValue(_isObject(data) ? data : double.nan, index, dsIndex, me.chart.isCombo),
-      'y': reset ? yScale.getBasePixel() : yScale.getPixelForValue(data, index, dsIndex),
+    point.$model = ElementModel(pointShape)
+      ..setSlot(
+          PointSlots.x,
+          reset
+              ? xScale.getPixelForDecimal(0.5)
+              : xScale.getPixelForValue(_isObject(data) ? data : double.nan, index, dsIndex, me.chart.isCombo))
+      ..setSlot(PointSlots.y, reset ? yScale.getBasePixel() : yScale.getPixelForValue(data, index, dsIndex))
       // Appearance
-      'radius': reset
-          ? 0
-          : jsTruthy(custom['radius'])
-              ? custom['radius']
-              : me.getRadius(data),
-
+      ..setSlot(
+          PointSlots.radius,
+          reset
+              ? 0
+              : jsTruthy(custom['radius'])
+                  ? custom['radius']
+                  : me.getRadius(data))
       // Tooltip
-      'hitRadius': jsTruthy(custom['hitRadius'])
-          ? custom['hitRadius']
-          : helpers.getValueAtIndexOrDefault(dataset['hitRadius'], index, pointElementOptions['hitRadius']),
-    };
+      ..setSlot(
+          PointSlots.hitRadius,
+          jsTruthy(custom['hitRadius'])
+              ? custom['hitRadius']
+              : helpers.getValueAtIndexOrDefault(dataset['hitRadius'], index, pointElementOptions['hitRadius']));
 
     // Trick to reset the styles of the point
     super.removeHoverStyle(point, pointElementOptions);
@@ -159,8 +162,8 @@ class BubbleController extends DatasetController {
     model['radius'] = jsTruthy(custom['hoverRadius'])
         ? custom['hoverRadius']
         : _jsAdd(
-            helpers.getValueAtIndexOrDefault(dataset['hoverRadius'], index,
-                ((me.chart.options['elements'] as Map)['point'] as Map)['hoverRadius']),
+            helpers.getValueAtIndexOrDefault(
+                dataset['hoverRadius'], index, ((me.chart.options['elements'] as Map)['point'] as Map)['hoverRadius']),
             me.getRadius(helpers.valueAt(dataset['data'] as List?, index)));
   }
 
@@ -169,8 +172,8 @@ class BubbleController extends DatasetController {
     final me = this;
     super.removeHoverStyle(point, (me.chart.options['elements'] as Map)['point'] as Map);
 
-    final dataVal =
-        helpers.valueAt(((me.chart.data['datasets'] as List)[point.$datasetIndex!] as Map)['data'] as List?, point.$index!);
+    final dataVal = helpers.valueAt(
+        ((me.chart.data['datasets'] as List)[point.$datasetIndex!] as Map)['data'] as List?, point.$index!);
     final custom = point.custom ?? const <String, dynamic>{};
     final model = point.$model!;
 
